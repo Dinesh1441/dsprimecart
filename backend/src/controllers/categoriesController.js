@@ -1,6 +1,6 @@
 // src/controllers/categoryController.js
 import Category from "../models/categoryModel.js";
-import Subcategory from "../models/subcategoryModel.js";
+import Subcategory from "../models/subCategoryModel.js";
 import { getUploadedFiles, deleteStoredImage, uploadMedia } from "../utils/uploadMedia.js";
 
 /* ─────────────────────────────────────────────────────────
