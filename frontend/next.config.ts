@@ -14,6 +14,11 @@ const nextConfig: NextConfig = {
         port: "5000",               // Key: your backend port
         pathname: "/uploads/**",    // Must cover /uploads/ 下所有路径
       },
+      {
+      protocol: "https",
+      hostname: "https://dsprimecart.up.railway.app",  
+      pathname: "/uploads/**",
+    },
     ],
   },
   typescript: {
