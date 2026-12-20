@@ -16,7 +16,7 @@ const nextConfig: NextConfig = {
       },
       {
       protocol: "https",
-      hostname: "https://dsprimecart.up.railway.app",  
+      hostname: "dsprimecart.up.railway.app",  
       pathname: "/uploads/**",
     },
     ],
