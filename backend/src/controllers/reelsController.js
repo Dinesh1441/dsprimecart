@@ -1,0 +1,140 @@
+import crypto from "crypto";
+import Reels from "../models/reelsModel.js";
+import { verifyReelUrl, detectReelType } from "../utils/validateReelUrl.js";
+/**
+ * Generate a unique, URL-safe short code for a reel.
+ * Example: "R-X9A2B4"
+ */
+const generateReelCode = async () => {
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  let code;
+  let exists = true;
+  let attempts = 0;
+
+  while (exists && attempts < 5) {
+    const bytes = crypto.randomBytes(6);
+    let result = "R-";
+    for (let i = 0; i < 6; i++) {
+      result += chars[bytes[i] % chars.length];
+    }
+    code = result;
+    exists = await Reels.exists({ reelCode: code });
+    attempts++;
+  }
+
+  if (exists) throw new Error("Failed to generate unique reel code.");
+  return code;
+};
+
+/**
+ * GET /api/reels?page=1&limit=10
+ * Paginated list of reels for the logged-in user
+ */
+export const getReels = async (req, res) => {
+  try {
+    const page = Math.max(parseInt(req.query.page, 10) || 1, 1);
+    const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 10, 1), 50);
+    const skip = (page - 1) * limit;
+
+    const query = { userId: req.user._id };
+
+    const [reels, total] = await Promise.all([
+      Reels.find(query).sort({ createdAt: -1 }).skip(skip).limit(limit).lean(),
+      Reels.countDocuments(query),
+    ]);
+
+    return res.status(200).json({
+      success: true,
+      data: reels,
+      pagination: {
+        page,
+        limit,
+        total,
+        pages: Math.ceil(total / limit),
+        hasMore: page * limit < total,
+      },
+    });
+  } catch (error) {
+    console.error("getReels error:", error);
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+/**
+ * POST /api/reels
+ * Body: { reel: "https://..." }
+ */
+export const addReel = async (req, res) => {
+  try {
+    const { reel } = req.body;
+
+    if (!reel?.trim()) {
+      return res.status(400).json({
+        success: false,
+        message: "Reel link is required.",
+      });
+    }
+
+    // 1. Verify the reel link is real and reachable
+    const check = await verifyReelUrl(reel);
+    if (!check.valid) {
+      return res.status(400).json({
+        success: false,
+        message: check.reason || "Invalid reel link.",
+      });
+    }
+
+    // 2. Prevent the same user from submitting the same reel twice
+    const already = await Reels.findOne({
+      userId: req.user._id,
+      reel: reel.trim(),
+    });
+    if (already) {
+      return res.status(409).json({
+        success: false,
+        message: "You've already added this reel.",
+        data: already,
+      });
+    }
+
+    // 3. Generate code + save
+    const reelCode = await generateReelCode();
+    const newReel = await Reels.create({
+      reel: reel.trim(),
+      userId: req.user._id,
+      reelCode,
+      platform: check.type,
+      title: check.meta?.title || "",
+    });
+
+    return res.status(201).json({
+      success: true,
+      data: newReel,
+      verified: true,
+      platform: check.type,
+    });
+  } catch (error) {
+    console.error("addReel error:", error);
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+/**
+ * DELETE /api/reels/:id
+ * Delete a reel owned by the user
+ */
+export const deleteReel = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const deleted = await Reels.findOneAndDelete({
+      _id: id,
+      userId: req.user._id,
+    });
+    if (!deleted) {
+      return res.status(404).json({ success: false, message: "Reel not found." });
+    }
+    return res.status(200).json({ success: true, message: "Reel deleted." });
+  } catch (error) {
+    console.error("deleteReel error:", error);
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
