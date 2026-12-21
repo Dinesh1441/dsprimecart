@@ -7,12 +7,18 @@ import {
   listOrders,
   updateOrderStatus,
   triggerCommissionCredit,
+  magicShippingInfo,
+  magicWebhook,
 } from "../controllers/orderController.js";
 import { requireCustomerAuth } from "../middleware/customerAuthMiddleware.js";
 import { requireAuth } from "../middleware/authMiddleware.js";
 import { requirePermission } from "../middleware/authorizeMiddleware.js";
 
 const router = express.Router();
+
+// ── PUBLIC (Magic Checkout) ────────────────────────────
+router.post("/magic/shipping-info", magicShippingInfo);
+router.post("/magic/webhook", magicWebhook);
 
 // ── Customer-protected ─────────────────────────────────
 router.post("/razorpay/verify", requireCustomerAuth, verifyRazorpayPayment);

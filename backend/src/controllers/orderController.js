@@ -64,14 +64,12 @@ async function resolveReferrer(req, customer) {
 
   const cleanCode = String(refCode).trim().toUpperCase();
 
-  // Check Reels first
   const reel = await Reels.findOne({ reelCode: cleanCode }).lean();
   if (reel) {
-    if (String(reel.userId) === String(customer._id)) return null; // no self-referral
+    if (String(reel.userId) === String(customer._id)) return null;
     return { referrerId: reel.userId, code: cleanCode, reelId: reel._id };
   }
 
-  // Fallback: general customer referral code
   const referrer = await Customer.findOne({ referralCode: cleanCode }).lean();
   if (referrer) {
     if (String(referrer._id) === String(customer._id)) return null;
@@ -85,7 +83,6 @@ async function resolveReferrer(req, customer) {
    3. Compute creator commission (10%) — NO customer discount
    ───────────────────────────────────────────────────────── */
 async function computeReferralCommission(req, customer, subtotal) {
-  // Only reward on the customer's first order
   const previousOrder = await Order.exists({ user: customer._id });
   if (previousOrder) return null;
 
@@ -108,13 +105,13 @@ async function computeReferralCommission(req, customer, subtotal) {
    ───────────────────────────────────────────────────────── */
 function snapshotAddress(addr) {
   return {
-    fullName: addr.fullName,
-    phone: addr.phone,
-    line1: addr.line1,
+    fullName: addr.fullName || addr.name || "",
+    phone: addr.phone || addr.contact || "",
+    line1: addr.line1 || "",
     line2: addr.line2 || "",
-    city: addr.city,
-    state: addr.state,
-    pincode: addr.pincode,
+    city: addr.city || "",
+    state: addr.state || "",
+    pincode: addr.pincode || addr.zipcode || "",
     country: addr.country || "India",
   };
 }
@@ -134,7 +131,6 @@ async function finalizeOrder(order, customer) {
 
 /* ─────────────────────────────────────────────────────────
    6. Credit commissions for orders delivered 5+ days ago
-      Call from cron (e.g. every hour) or manually
    ───────────────────────────────────────────────────────── */
 export async function creditDueCommissions() {
   const now = new Date();
@@ -151,7 +147,6 @@ export async function creditDueCommissions() {
   for (const order of dueOrders) {
     const commission = order.referral.commissionEarned;
 
-    // Credit creator wallet
     await Customer.updateOne(
       { _id: order.referral.referrerId },
       {
@@ -162,7 +157,6 @@ export async function creditDueCommissions() {
       }
     );
 
-    // Mark order as credited
     await Order.updateOne(
       { _id: order._id },
       {
@@ -211,7 +205,7 @@ export const updateOrderStatus = async (req, res) => {
       const deliveredAt = new Date();
       update.deliveredAt = deliveredAt;
       update.commissionCreditDueAt = new Date(
-        deliveredAt.getTime() + 5 * 24 * 60 * 60 * 1000 // +5 days
+        deliveredAt.getTime() + 5 * 24 * 60 * 60 * 1000
       );
     }
 
@@ -228,7 +222,7 @@ export const updateOrderStatus = async (req, res) => {
 };
 
 /* ─────────────────────────────────────────────────────────
-   POST /api/orders  (COD)
+   POST /api/orders  (COD) — unchanged, still uses addressId
    ───────────────────────────────────────────────────────── */
 export const createCODOrder = async (req, res) => {
   try {
@@ -239,7 +233,6 @@ export const createCODOrder = async (req, res) => {
       return res.status(404).json({ success: false, message: "Customer not found." });
     }
 
-    // Address
     let shippingAddress;
     if (addressId) {
       const addr = customer.addresses.id(addressId);
@@ -253,17 +246,11 @@ export const createCODOrder = async (req, res) => {
       return res.status(400).json({ success: false, message: "Address is required." });
     }
 
-    // Items
     const { items, subtotal } = await buildOrderItems(rawItems);
-
-    // No customer discount — creator commission only
     const total = subtotal;
     const discount = 0;
-
-    // Compute creator commission
     const referral = await computeReferralCommission(req, customer, subtotal);
 
-    // Create order
     const order = await Order.create({
       orderNumber: generateOrderNumber(),
       user: req.user._id,
@@ -281,7 +268,6 @@ export const createCODOrder = async (req, res) => {
 
     await finalizeOrder(order, customer);
 
-    // Send confirmation email (non-blocking — don't fail order if mail fails)
     sendOrderConfirmationEmail(order, customer).catch((err) =>
       console.error("Order confirmation email failed:", err)
     );
@@ -300,51 +286,70 @@ export const createCODOrder = async (req, res) => {
 };
 
 /* ─────────────────────────────────────────────────────────
-   POST /api/orders/razorpay  (online)
+   POST /api/orders/razorpay  (Magic Checkout)
+   KEY CHANGE: no addressId / address required.
+   Address is collected by Razorpay and comes via webhook.
    ───────────────────────────────────────────────────────── */
 export const createRazorpayOrder = async (req, res) => {
   try {
-    const { items: rawItems, addressId, address } = req.body;
+    const { items: rawItems } = req.body;
+
+
+  
+   
 
     const customer = await Customer.findById(req.user._id);
     if (!customer) {
       return res.status(404).json({ success: false, message: "Customer not found." });
     }
 
-    let shippingAddress;
-    if (addressId) {
-      const addr = customer.addresses.id(addressId);
-      if (!addr) {
-        return res.status(400).json({ success: false, message: "Address not found." });
-      }
-      shippingAddress = snapshotAddress(addr);
-    } else if (address) {
-      shippingAddress = snapshotAddress(address);
-    } else {
-      return res.status(400).json({ success: false, message: "Address is required." });
+    const { items, subtotal } = await buildOrderItems(rawItems);
+    const total = subtotal;
+
+    if (Math.round(total * 100) < 100) {
+      return res.status(400).json({ success: false, message: "Amount must be at least 100 paise." });
     }
 
-    const { items, subtotal } = await buildOrderItems(rawItems);
-
-    const total = subtotal;
-    const discount = 0;
-
     const referral = await computeReferralCommission(req, customer, subtotal);
+
+    console.log("Razorpay Key id", process.env.RAZORPAY_KEY_ID);
+    console.log("Razorpay Key secret", process.env.RAZORPAY_KEY_SECRET);
+
+    // Magic Checkout mandatory: line_items_total + line_items
+    // Each line item MUST have sku, variant_id, price, offer_price, quantity, name
+    const lineItems = items.map((item) => ({
+      sku: String(item.productId),
+      variant_id: String(item.productId),
+      name: item.name,
+      price: Math.round(item.price * 100),
+      offer_price: Math.round(item.price * 100),
+      quantity: item.quantity,
+      image_url: `${process.env.CORS_ORIGIN}${item.image || undefined}`,
+    }));
 
     const razorpayOrder = await razorpay.orders.create({
       amount: Math.round(total * 100),
       currency: "INR",
       receipt: `rcpt_${Date.now()}`,
-      notes: { customerId: String(req.user._id) },
+      line_items_total: Math.round(total * 100),  // ← mandatory for Magic Checkout
+      line_items: [
+        ...lineItems,
+      ],
+      notes: {
+        customerId: String(req.user._id),
+        customerName: customer.name || "",
+        customerEmail: customer.email || "",
+        customerPhone: customer.phone || "",
+      },
     });
 
     const order = await Order.create({
       orderNumber: generateOrderNumber(),
       user: req.user._id,
       items,
-      address: shippingAddress,
+      // address left empty; filled by webhook
       subtotal,
-      discount,
+      discount: 0,
       shipping: 0,
       total,
       paymentMethod: "online",
@@ -374,7 +379,110 @@ export const createRazorpayOrder = async (req, res) => {
 };
 
 /* ─────────────────────────────────────────────────────────
-   POST /api/orders/razorpay/verify
+   POST /api/orders/magic/shipping-info  (PUBLIC, no auth)
+   Magic Checkout calls this to get shipping fee & COD availability
+   ───────────────────────────────────────────────────────── */
+export const magicShippingInfo = async (req, res) => {
+  try {
+    const { addresses } = req.body;
+
+    // Business rules: free shipping, COD available everywhere
+    // Adjust according to your actual logistics rules
+    const shippingMethods = [
+      {
+        id: "standard",
+        name: "Standard Delivery",
+        description: "5-7 business days",
+        serviceable: true,
+        shipping_fee: 0,      // paise
+        cod: true,
+        cod_fee: 0,
+      },
+    ];
+
+    const result = (addresses || []).map((addr) => ({
+      id: addr.id,
+      zipcode: addr.zipcode,
+      country: addr.country,
+      shipping_methods: shippingMethods,
+    }));
+
+    return res.status(200).json({ addresses: result });
+  } catch (error) {
+    console.error("magicShippingInfo error:", error);
+    return res.status(500).json({ success: false, message: "Internal server error" });
+  }
+};
+
+/* ─────────────────────────────────────────────────────────
+   POST /api/orders/magic/webhook  (PUBLIC, no auth)
+   Magic Checkout confirms payment & COD via webhooks
+   ───────────────────────────────────────────────────────── */
+export const magicWebhook = async (req, res) => {
+  try {
+    const signature = req.headers["x-razorpay-signature"];
+    const rawBody = req.rawBody || JSON.stringify(req.body);
+
+    const expected = crypto
+      .createHmac("sha256", process.env.RAZORPAY_WEBHOOK_SECRET)
+      .update(rawBody)
+      .digest("hex");
+
+    if (signature !== expected) {
+      console.error("Webhook signature mismatch");
+      return res.status(400).json({ success: false, message: "Invalid signature." });
+    }
+
+    const event = req.body.event;
+    const payload = req.body.payload;
+
+    // Prepaid payment captured
+    if (event === "payment.captured") {
+      const payment = payload.payment.entity;
+      const rzpOrderId = payment.order_id;
+
+      const order = await Order.findOne({ razorpayOrderId: rzpOrderId });
+      if (order && order.paymentStatus !== "paid") {
+        await Order.findByIdAndUpdate(order._id, {
+          paymentStatus: "paid",
+          status: "confirmed",
+          razorpayPaymentId: payment.id,
+          address: payment.shipping_address
+            ? snapshotAddress(payment.shipping_address)
+            : order.address,
+        });
+      }
+    }
+
+    // COD order placed
+    if (event === "order.placed") {
+      const rzpOrder = payload.order.entity;
+      const order = await Order.findOne({ razorpayOrderId: rzpOrder.id });
+      if (order) {
+        await Order.findByIdAndUpdate(order._id, {
+          status: "confirmed",
+          paymentStatus: "pending",  // COD stays pending until delivered
+          address: rzpOrder.shipping_address
+            ? snapshotAddress(rzpOrder.shipping_address)
+            : order.address,
+        });
+      }
+    }
+
+    // COD payment pending (bookkeeping)
+    if (event === "payment.pending") {
+      // No action needed; order.placed handles confirmation
+    }
+
+    return res.status(200).json({ success: true });
+  } catch (error) {
+    console.error("magicWebhook error:", error);
+    return res.status(500).json({ success: false, message: "Internal server error" });
+  }
+};
+
+/* ─────────────────────────────────────────────────────────
+   POST /api/orders/razorpay/verify  (unchanged)
    ───────────────────────────────────────────────────────── */
 export const verifyRazorpayPayment = async (req, res) => {
   try {
@@ -414,15 +522,12 @@ export const verifyRazorpayPayment = async (req, res) => {
     }
 
     const customer = await Customer.findById(order.user);
-     if (customer) {
+    if (customer) {
       await finalizeOrder(order, customer);
-
-      // Send confirmation email after successful payment
       sendOrderConfirmationEmail(order, customer).catch((err) =>
         console.error("Order confirmation email failed:", err)
       );
     }
-
 
     return res.status(200).json({ success: true, order });
   } catch (error) {
@@ -432,7 +537,7 @@ export const verifyRazorpayPayment = async (req, res) => {
 };
 
 /* ─────────────────────────────────────────────────────────
-   GET /api/orders/:id
+   GET /api/orders/:id  (unchanged)
    ───────────────────────────────────────────────────────── */
 export const getOrderById = async (req, res) => {
   try {
@@ -456,7 +561,7 @@ export const getOrderById = async (req, res) => {
 };
 
 /* ─────────────────────────────────────────────────────────
-   GET /api/orders  (admin list)
+   GET /api/orders  (admin list, unchanged)
    ───────────────────────────────────────────────────────── */
 export const listOrders = async (req, res) => {
   try {
