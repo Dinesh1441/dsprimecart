@@ -56,7 +56,7 @@ app.use("/api/customers", customerRoutes);
 app.use("/api/orders", orderRoutes);
 app.use("/api/reels", reelRoutes);
 app.use("/api/product-videos", productVideoRoutes);
-app.use("/api/creators", creatorRoutes);
+app.use("/api/creators", creatorRoutes); 
 // Serve uploaded files
 
 
@@ -79,6 +79,10 @@ app.use(
 app.get("/api/health", (_req, res) =>
   res.json({ ok: true, uptime: process.uptime() })
 )
+
+app.use(express.json({
+  verify: (req, res, buf) => { req.rawBody = buf; }
+}));
 
 app.use(notFound)
 app.use(errorHandler)

@@ -1,24 +1,42 @@
 // src/utils/mailer.js
-import nodemailer from "nodemailer"
+// Replaced Nodemailer SMTP with Brevo HTTPS API
 
-let transporter
+const BREVO_API_URL = "https://api.brevo.com/v3/smtp/email";
 
-export function getTransporter() {
-  if (transporter) return transporter
-  transporter = nodemailer.createTransport({
-    host: process.env.SMTP_HOST,
-    port: Number(process.env.SMTP_PORT || 587),
-    secure: Number(process.env.SMTP_PORT) === 465, // true for 465, false for 587
-    auth: {
-      user: process.env.SMTP_USER,
-      pass: process.env.SMTP_PASS,
+async function sendViaBrevo({ to, subject, html, text }) {
+  const apiKey = process.env.BREVO_API_KEY;
+  const senderEmail = process.env.BREVO_SENDER_EMAIL;
+  const senderName = process.env.BREVO_SENDER_NAME || "DSPrimeCart";
+
+  if (!apiKey || !senderEmail) {
+    throw new Error("BREVO_API_KEY or BREVO_SENDER_EMAIL is not set");
+  }
+
+  const resp = await fetch(BREVO_API_URL, {
+    method: "POST",
+    headers: {
+      "api-key": apiKey,
+      "Content-Type": "application/json",
     },
-  })
-  return transporter
+    body: JSON.stringify({
+      sender: { name: senderName, email: senderEmail },
+      to: [{ email: to }],
+      subject,
+      htmlContent: html,
+      ...(text ? { textContent: text } : {}),
+    }),
+  });
+
+  if (!resp.ok) {
+    const errText = await resp.text();
+    throw new Error(`Brevo send failed: ${resp.status} ${errText}`);
+  }
+
+  return resp.json();
 }
 
+/* ───────── OTP email ───────── */
 export async function sendOtpEmail({ to, code, name }) {
-  const from = process.env.SMTP_FROM || process.env.SMTP_USER
   const html = `
     <div style="font-family:Arial,sans-serif;max-width:480px;margin:auto;padding:24px;border:1px solid #eee;border-radius:8px">
       <h2 style="color:#e4362f;margin:0 0 8px">Verify your email</h2>
@@ -29,24 +47,21 @@ export async function sendOtpEmail({ to, code, name }) {
       </div>
       <p style="color:#666;font-size:12px">If you didn't request this, you can safely ignore this email.</p>
     </div>
-  `
-  return getTransporter().sendMail({
-    from,
+  `;
+
+  return sendViaBrevo({
     to,
     subject: "Your DSPrimeCart verification code",
     html,
     text: `Your verification code is ${code}. It expires in 10 minutes.`,
-  })
+  });
 }
 
-
-
-/* ───────── NEW: order confirmation email ───────── */
+/* ───────── Order confirmation email ───────── */
 export async function sendOrderConfirmationEmail(order, customer) {
   const to = customer?.email || order?.address?.email;
   if (!to) return null;
 
-  const from = process.env.SMTP_FROM || process.env.SMTP_USER;
   const itemsHtml = (order.items || [])
     .map(
       (it) => `
@@ -100,11 +115,11 @@ export async function sendOrderConfirmationEmail(order, customer) {
       <div style="margin-top:20px;padding:12px;background:#fafafa;border-radius:6px">
         <div style="font-size:12px;color:#888;margin-bottom:4px">Shipping Address</div>
         <div style="color:#333;font-size:13px;line-height:1.6">
-          ${order.address?.fullName}<br/>
-          ${order.address?.line1}${order.address?.line2 ? ", " + order.address.line2 : ""}<br/>
-          ${order.address?.city}, ${order.address?.state} ${order.address?.pincode}<br/>
+          ${order.address?.fullName || ""}<br/>
+          ${order.address?.line1 || ""}${order.address?.line2 ? ", " + order.address.line2 : ""}<br/>
+          ${order.address?.city || ""}, ${order.address?.state || ""} ${order.address?.pincode || ""}<br/>
           ${order.address?.country || "India"}<br/>
-          📞 ${order.address?.phone}
+          📞 ${order.address?.phone || ""}
         </div>
       </div>
 
@@ -119,8 +134,7 @@ export async function sendOrderConfirmationEmail(order, customer) {
     </div>
   `;
 
-  return getTransporter().sendMail({
-    from,
+  return sendViaBrevo({
     to,
     subject: `Order Confirmed — #${order.orderNumber}`,
     html,

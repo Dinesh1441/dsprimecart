@@ -287,16 +287,11 @@ export const createCODOrder = async (req, res) => {
 
 /* ─────────────────────────────────────────────────────────
    POST /api/orders/razorpay  (Magic Checkout)
-   KEY CHANGE: no addressId / address required.
    Address is collected by Razorpay and comes via webhook.
    ───────────────────────────────────────────────────────── */
 export const createRazorpayOrder = async (req, res) => {
   try {
     const { items: rawItems } = req.body;
-
-
-  
-   
 
     const customer = await Customer.findById(req.user._id);
     if (!customer) {
@@ -312,11 +307,7 @@ export const createRazorpayOrder = async (req, res) => {
 
     const referral = await computeReferralCommission(req, customer, subtotal);
 
-    console.log("Razorpay Key id", process.env.RAZORPAY_KEY_ID);
-    console.log("Razorpay Key secret", process.env.RAZORPAY_KEY_SECRET);
-
     // Magic Checkout mandatory: line_items_total + line_items
-    // Each line item MUST have sku, variant_id, price, offer_price, quantity, name
     const lineItems = items.map((item) => ({
       sku: String(item.productId),
       variant_id: String(item.productId),
@@ -324,17 +315,18 @@ export const createRazorpayOrder = async (req, res) => {
       price: Math.round(item.price * 100),
       offer_price: Math.round(item.price * 100),
       quantity: item.quantity,
-      image_url: `${process.env.CORS_ORIGIN}${item.image || undefined}`,
+      // Only include image_url if it's a valid absolute URL
+      ...(item.image && /^https?:\/\//.test(item.image)
+        ? { image_url: item.image }
+        : {}),
     }));
 
     const razorpayOrder = await razorpay.orders.create({
       amount: Math.round(total * 100),
       currency: "INR",
       receipt: `rcpt_${Date.now()}`,
-      line_items_total: Math.round(total * 100),  // ← mandatory for Magic Checkout
-      line_items: [
-        ...lineItems,
-      ],
+      line_items_total: Math.round(total * 100),
+      line_items: lineItems,
       notes: {
         customerId: String(req.user._id),
         customerName: customer.name || "",
@@ -347,7 +339,6 @@ export const createRazorpayOrder = async (req, res) => {
       orderNumber: generateOrderNumber(),
       user: req.user._id,
       items,
-      // address left empty; filled by webhook
       subtotal,
       discount: 0,
       shipping: 0,
@@ -380,21 +371,18 @@ export const createRazorpayOrder = async (req, res) => {
 
 /* ─────────────────────────────────────────────────────────
    POST /api/orders/magic/shipping-info  (PUBLIC, no auth)
-   Magic Checkout calls this to get shipping fee & COD availability
    ───────────────────────────────────────────────────────── */
 export const magicShippingInfo = async (req, res) => {
   try {
     const { addresses } = req.body;
 
-    // Business rules: free shipping, COD available everywhere
-    // Adjust according to your actual logistics rules
     const shippingMethods = [
       {
         id: "standard",
         name: "Standard Delivery",
         description: "5-7 business days",
         serviceable: true,
-        shipping_fee: 0,      // paise
+        shipping_fee: 0,
         cod: true,
         cod_fee: 0,
       },
@@ -403,7 +391,7 @@ export const magicShippingInfo = async (req, res) => {
     const result = (addresses || []).map((addr) => ({
       id: addr.id,
       zipcode: addr.zipcode,
-      country: addr.country,
+      country: "IN",
       shipping_methods: shippingMethods,
     }));
 
@@ -415,16 +403,55 @@ export const magicShippingInfo = async (req, res) => {
 };
 
 /* ─────────────────────────────────────────────────────────
-   POST /api/orders/magic/webhook  (PUBLIC, no auth)
-   Magic Checkout confirms payment & COD via webhooks
+   Helper: fetch full Razorpay order (contains shipping_address)
    ───────────────────────────────────────────────────────── */
+async function fetchRazorpayOrder(razorpayOrderId) {
+  const auth = Buffer.from(
+    `${process.env.RAZORPAY_KEY_ID}:${process.env.RAZORPAY_KEY_SECRET}`
+  ).toString("base64");
+
+  const resp = await fetch(
+    `https://api.razorpay.com/v1/orders/${razorpayOrderId}`,
+    {
+      headers: {
+        Authorization: `Basic ${auth}`,
+        "Content-Type": "application/json",
+      },
+    }
+  );
+
+  if (!resp.ok) {
+    const text = await resp.text();
+    throw new Error(`Razorpay fetch order failed: ${resp.status} ${text}`);
+  }
+  return resp.json();
+}
+
+/* ─────────────────────────────────────────────────────────
+   POST /api/orders/magic/webhook  (PUBLIC, no auth)
+   Magic Checkout confirms payment & COD via webhooks.
+   Address is fetched actively from Razorpay Orders API.
+   ──────────────────────────────────────────────��────────── */
 export const magicWebhook = async (req, res) => {
   try {
     const signature = req.headers["x-razorpay-signature"];
-    const rawBody = req.rawBody || JSON.stringify(req.body);
+    const webhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET;
+
+    if (!webhookSecret) {
+      console.error("RAZORPAY_WEBHOOK_SECRET is not set");
+      return res.status(500).json({ success: false, message: "Webhook secret not configured" });
+    }
+
+    // req.body may be a Buffer (if express.raw is used) or a parsed object.
+    // We must verify signature against the raw body.
+    const rawBody = Buffer.isBuffer(req.body)
+      ? req.body
+      : typeof req.body === "string"
+        ? Buffer.from(req.body, "utf8")
+        : Buffer.from(req.rawBody || JSON.stringify(req.body), "utf8");
 
     const expected = crypto
-      .createHmac("sha256", process.env.RAZORPAY_WEBHOOK_SECRET)
+      .createHmac("sha256", webhookSecret)
       .update(rawBody)
       .digest("hex");
 
@@ -433,45 +460,118 @@ export const magicWebhook = async (req, res) => {
       return res.status(400).json({ success: false, message: "Invalid signature." });
     }
 
-    const event = req.body.event;
-    const payload = req.body.payload;
+    // Parse the event payload
+    const eventData = JSON.parse(rawBody.toString("utf8"));
+    const event = eventData.event;
+    const payload = eventData.payload || {};
+
+    console.log("Webhook event:", event);
 
     // Prepaid payment captured
-    if (event === "payment.captured") {
-      const payment = payload.payment.entity;
-      const rzpOrderId = payment.order_id;
+    if (event === "payment.captured" || event === "order.paid") {
+      const payment = payload.payment?.entity;
+      const orderEntity = payload.order?.entity;
+      const rzpOrderId = payment?.order_id || orderEntity?.id;
+
+      if (!rzpOrderId) {
+        console.warn("No razorpay order id in event", event);
+        return res.status(200).json({ success: true });
+      }
 
       const order = await Order.findOne({ razorpayOrderId: rzpOrderId });
-      if (order && order.paymentStatus !== "paid") {
-        await Order.findByIdAndUpdate(order._id, {
-          paymentStatus: "paid",
-          status: "confirmed",
-          razorpayPaymentId: payment.id,
-          address: payment.shipping_address
-            ? snapshotAddress(payment.shipping_address)
-            : order.address,
-        });
+      if (!order) {
+        console.warn("Order not found for razorpayOrderId:", rzpOrderId);
+        return res.status(200).json({ success: true });
+      }
+
+      // If already processed, skip
+      if (order.paymentStatus === "paid") {
+        return res.status(200).json({ success: true });
+      }
+
+      // Actively fetch the full order to get shipping_address
+      let shippingAddress = order.address;
+      try {
+        const rzpOrder = await fetchRazorpayOrder(rzpOrderId);
+        const addr =
+          rzpOrder.customer_details?.shipping_address ||
+          rzpOrder.shipping_address;
+        if (addr) {
+          shippingAddress = snapshotAddress(addr);
+        }
+      } catch (e) {
+        console.error("Failed to fetch Razorpay order for address:", e);
+      }
+
+      await Order.findByIdAndUpdate(order._id, {
+        paymentStatus: "paid",
+        status: "confirmed",
+        razorpayPaymentId: payment?.id || order.razorpayPaymentId,
+        address: shippingAddress,
+      });
+
+      // Finalize stats + email
+      const customer = await Customer.findById(order.user);
+      if (customer) {
+        await finalizeOrder(order, customer);
+        sendOrderConfirmationEmail(order, customer).catch((err) =>
+          console.error("Order confirmation email failed:", err)
+        );
       }
     }
 
     // COD order placed
     if (event === "order.placed") {
-      const rzpOrder = payload.order.entity;
-      const order = await Order.findOne({ razorpayOrderId: rzpOrder.id });
-      if (order) {
-        await Order.findByIdAndUpdate(order._id, {
-          status: "confirmed",
-          paymentStatus: "pending",  // COD stays pending until delivered
-          address: rzpOrder.shipping_address
-            ? snapshotAddress(rzpOrder.shipping_address)
-            : order.address,
-        });
+      const rzpOrderEntity = payload.order?.entity;
+      const rzpOrderId = rzpOrderEntity?.id;
+
+      if (!rzpOrderId) {
+        console.warn("No razorpay order id in order.placed");
+        return res.status(200).json({ success: true });
+      }
+
+      const order = await Order.findOne({ razorpayOrderId: rzpOrderId });
+      if (!order) {
+        console.warn("Order not found for order.placed:", rzpOrderId);
+        return res.status(200).json({ success: true });
+      }
+
+      if (order.status === "confirmed" && order.address) {
+        return res.status(200).json({ success: true });
+      }
+
+      let shippingAddress = order.address;
+      try {
+        const rzpOrder = await fetchRazorpayOrder(rzpOrderId);
+        const addr =
+          rzpOrder.customer_details?.shipping_address ||
+          rzpOrder.shipping_address ||
+          rzpOrderEntity?.shipping_address;
+        if (addr) {
+          shippingAddress = snapshotAddress(addr);
+        }
+      } catch (e) {
+        console.error("Failed to fetch Razorpay order for COD address:", e);
+      }
+
+      await Order.findByIdAndUpdate(order._id, {
+        status: "confirmed",
+        paymentStatus: "pending", // COD stays pending until delivered
+        address: shippingAddress,
+      });
+
+      const customer = await Customer.findById(order.user);
+      if (customer) {
+        await finalizeOrder(order, customer);
+        sendOrderConfirmationEmail(order, customer).catch((err) =>
+          console.error("Order confirmation email failed:", err)
+        );
       }
     }
 
-    // COD payment pending (bookkeeping)
+    // COD payment pending (no action)
     if (event === "payment.pending") {
-      // No action needed; order.placed handles confirmation
+      // handled by order.placed
     }
 
     return res.status(200).json({ success: true });
@@ -482,7 +582,7 @@ export const magicWebhook = async (req, res) => {
 };
 
 /* ─────────────────────────────────────────────────────────
-   POST /api/orders/razorpay/verify  (unchanged)
+   POST /api/orders/razorpay/verify
    ───────────────────────────────────────────────────────── */
 export const verifyRazorpayPayment = async (req, res) => {
   try {
@@ -506,16 +606,27 @@ export const verifyRazorpayPayment = async (req, res) => {
       return res.status(400).json({ success: false, message: "Invalid signature." });
     }
 
-    const order = await Order.findByIdAndUpdate(
-      orderId,
-      {
-        paymentStatus: "paid",
-        status: "confirmed",
-        razorpayPaymentId: razorpay_payment_id,
-        razorpaySignature: razorpay_signature,
-      },
-      { new: true }
-    );
+    // Fetch shipping address from Razorpay (Magic Checkout collects it)
+    let shippingAddress;
+    try {
+      const rzpOrder = await fetchRazorpayOrder(razorpay_order_id);
+      const addr =
+        rzpOrder.customer_details?.shipping_address ||
+        rzpOrder.shipping_address;
+      if (addr) shippingAddress = snapshotAddress(addr);
+    } catch (e) {
+      console.error("Failed to fetch Razorpay order for verify:", e);
+    }
+
+    const update = {
+      paymentStatus: "paid",
+      status: "confirmed",
+      razorpayPaymentId: razorpay_payment_id,
+      razorpaySignature: razorpay_signature,
+    };
+    if (shippingAddress) update.address = shippingAddress;
+
+    const order = await Order.findByIdAndUpdate(orderId, update, { new: true });
 
     if (!order) {
       return res.status(404).json({ success: false, message: "Order not found." });
@@ -537,7 +648,7 @@ export const verifyRazorpayPayment = async (req, res) => {
 };
 
 /* ─────────────────────────────────────────────────────────
-   GET /api/orders/:id  (unchanged)
+   GET /api/orders/:id
    ───────────────────────────────────────────────────────── */
 export const getOrderById = async (req, res) => {
   try {
@@ -561,7 +672,7 @@ export const getOrderById = async (req, res) => {
 };
 
 /* ─────────────────────────────────────────────────────────
-   GET /api/orders  (admin list, unchanged)
+   GET /api/orders  (admin list)
    ───────────────────────────────────────────────────────── */
 export const listOrders = async (req, res) => {
   try {
