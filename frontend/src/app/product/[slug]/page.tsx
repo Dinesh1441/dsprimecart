@@ -14,10 +14,34 @@ interface PageProps {
   params: Promise<{ slug: string }>
 }
 
+// export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
+//   const { slug } = await params
+//   const product = await getProductBySlug(slug)
+//   if (!product) return { title: "Product not found" }
+
+//   return {
+//     title: product.name,
+//     description: product.description,
+//     openGraph: {
+//       title: product.name,
+//       description: product.description,
+//       images: [{ url: product.image }],
+//     },
+//   }
+// }
+
+
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { slug } = await params
   const product = await getProductBySlug(slug)
   if (!product) return { title: "Product not found" }
+
+  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://dsprimecart.vercel.app"
+  const backendUrl = process.env.NEXT_PUBLIC_BACKEND_URL || ""
+
+  const imageUrl = product.image?.startsWith("http")
+    ? product.image
+    : `${backendUrl}${product.image || ""}`
 
   return {
     title: product.name,
@@ -25,10 +49,26 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     openGraph: {
       title: product.name,
       description: product.description,
-      images: [{ url: product.image }],
+      url: `${siteUrl}/products/${slug}`,
+      type: "website",
+      images: [
+        {
+          url: imageUrl,
+          width: 1200,
+          height: 630,
+          alt: product.name,
+        },
+      ],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: product.name,
+      description: product.description,
+      images: [imageUrl],
     },
   }
 }
+
 
 // ── Inner component (reads params INSIDE Suspense) ────────────
 async function ProductContent({ params }: PageProps) {
