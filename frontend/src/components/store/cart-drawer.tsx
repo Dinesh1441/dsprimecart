@@ -192,7 +192,7 @@ export function CartDrawer() {
               </span>
             </div>
             <p className="mt-1 text-xs text-muted-foreground">
-              Shipping and taxes calculated at checkout.
+              Shipping and taxes included
             </p>
 
             <button

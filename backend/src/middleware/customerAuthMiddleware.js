@@ -86,6 +86,8 @@ export async function requireCustomerAuth(req, res, next) {
 
     req.customer = customer;
     req.user = customer; // alias so shared controllers (orders) just work
+
+    
     next();
   } catch (err) {
     console.error("requireCustomerAuth error:", err);

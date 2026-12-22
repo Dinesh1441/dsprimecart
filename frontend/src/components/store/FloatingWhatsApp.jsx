@@ -103,7 +103,7 @@ export default function FloatingWhatsApp({
       )}
 
       {/* ── Floating Button ────────────────────────────── */}
-      <div className="fixed bottom-20 left-4 z-[70] sm:right-6">
+      <div className="fixed bottom-20 left-4 z-[10] sm:right-6">
         {/* Tooltip */}
         {!open && (
           <span className="pointer-events-none absolute right-full mr-3 hidden whitespace-nowrap rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white opacity-0 shadow-lg transition-opacity duration-200 group-hover:opacity-100 sm:block">

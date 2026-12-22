@@ -3,9 +3,15 @@ import mongoose from "mongoose";
 const reelsSchema = new mongoose.Schema({
   userId: {
     type: mongoose.Schema.Types.ObjectId,
-    ref: "Customer", // Changed from "User" to match your customer auth
+    ref: "Customer",
     required: true,
-    index: true, // Optimize queries by user
+    index: true,
+  },
+  productId: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: "Product",
+    required: true,
+    index: true,
   },
   reel: {
     type: String,
@@ -18,6 +24,15 @@ const reelsSchema = new mongoose.Schema({
     unique: true,
     index: true,
   },
+  platform: {
+    type: String,
+    enum: ["youtube", "instagram", "direct", "other"],
+    default: "other",
+  },
+  title: {
+    type: String,
+    default: "",
+  },
   clicks: {
     type: Number,
     default: 0,
@@ -26,7 +41,6 @@ const reelsSchema = new mongoose.Schema({
   timestamps: true,
 });
 
-// Compound index for fast paginated lookups by user
 reelsSchema.index({ userId: 1, createdAt: -1 });
 
 const Reels = mongoose.models.Reels || mongoose.model("Reels", reelsSchema);

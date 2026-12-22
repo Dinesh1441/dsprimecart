@@ -11,9 +11,9 @@ const shopLinks = [
 
 const companyLinks = [
   { label: "Home", href: "/" },
-  { label: "About Us", href: "/about" },
-  { label: "Careers", href: "/careers" },
-  { label: "Contact", href: "/contact" },
+  { label: "About Us", href: "/" },
+  { label: "Creators", href: "/creator" },
+  { label: "Contact", href: "https://wa.me/918287589166" },
 ]
 
 const supportLinks = [
@@ -56,7 +56,7 @@ export function Footer() {
             </p>
 
             {/* Contact */}
-            <ul className="space-y-2 text-sm mb-5">
+            {/* <ul className="space-y-2 text-sm mb-5">
               <li className="flex items-center gap-2">
                 <Mail className="h-4 w-4 text-slate-500 shrink-0" />
                 <a
@@ -76,7 +76,7 @@ export function Footer() {
                 <MapPin className="h-4 w-4 text-slate-500 shrink-0 mt-0.5" />
                 <span>New Delhi, India</span>
               </li>
-            </ul>
+            </ul> */}
 
             {/* Socials */}
             <div className="flex items-center gap-3">
@@ -138,21 +138,7 @@ export function Footer() {
               </ul>
             </div>
 
-            <div>
-              <h3 className="text-sm font-semibold text-white mb-4">Support</h3>
-              <ul className="space-y-4 text-sm">
-                {supportLinks.map((link , i) => (
-                  <li key={link.href + i}>
-                    <Link
-                      href={link.href}
-                      className="hover:text-white transition-colors"
-                    >
-                      {link.label}
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </div>
+         
 
             <div>
               <h3 className="text-sm font-semibold text-white mb-4">Legal</h3>
@@ -169,6 +155,46 @@ export function Footer() {
                 ))}
               </ul>
             </div>
+
+                   <div>
+              <h3 className="text-sm font-semibold text-white mb-4">Support</h3>
+              <ul className="space-y-4 text-sm">
+
+                  <ul className="space-y-2 text-sm mb-5">
+              <li className="flex items-center gap-2">
+                <Mail className="h-4 w-4 text-slate-500 shrink-0" />
+                <a
+                  href="mailto:info@dsprimecart.com"
+                  className="hover:text-white break-all"
+                >
+                  info@dsprimecart.com
+                </a>
+              </li>
+              <li className="flex items-center gap-2">
+                <Phone className="h-4 w-4 text-slate-500 shrink-0" />
+                <a href="tel:+918287589166" className="hover:text-white">
+                  +91 8287589166
+                </a>
+              </li>
+              <li className="flex items-start gap-2">
+                <MapPin className="h-4 w-4 text-slate-500 shrink-0 mt-0.5" />
+                <span>New Delhi, India</span>
+              </li>
+            </ul>
+
+                {/* {supportLinks.map((link , i) => (
+                  <li key={link.href + i}>
+                    <Link
+                      href={link.href}
+                      className="hover:text-white transition-colors"
+                    >
+                      {link.label}
+                    </Link>
+                  </li>
+                ))} */}
+              </ul>
+            </div>
+
           </div>
         </div>
 

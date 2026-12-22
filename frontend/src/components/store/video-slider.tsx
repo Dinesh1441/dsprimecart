@@ -105,12 +105,12 @@ function VideoCard({
       </button>
 
       <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent p-4">
-        <div className="flex items-end justify-between gap-3">
+        <div className="flex-col md:flex items-end justify-between gap-3">
           <div className="min-w-0">
             <h3 className="truncate text-sm font-medium leading-tight text-white">
               {video.title}
             </h3>
-            <p className="text-sm text-white/80">${video.price.toFixed(2)}</p>
+            <p className="text-sm text-white/80">₹{video.price.toFixed(2)}</p>
           </div>
           <AddToCartButton product={video.product}/>
         </div>

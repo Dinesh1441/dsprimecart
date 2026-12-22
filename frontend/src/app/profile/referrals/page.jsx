@@ -1,16 +1,18 @@
 "use client"
 
-import { useEffect, useState, useCallback } from "react"
+import { useEffect, useState, useCallback, useRef } from "react"
 import {
-  Copy, Check, Share2, Users, IndianRupee, Sparkles, Link2,
+  Copy, Check, Share2, IndianRupee, Sparkles, Link2,
   Loader2, Trash2, Plus, ExternalLink, ChevronDown, Play,
   AlertTriangle, Video, Wallet, Building2, Smartphone, CheckCircle2,
+  Search, X,
 } from "lucide-react"
 import { useCustomerAuth } from "@/lib/customer-auth-context"
 import Image from "next/image"
 import {
   getReels, addReel, deleteReel,
   getPayoutMethod, updatePayoutMethod,
+  searchProductsForReel,
 } from "@/lib/profile-api"
 
 function getYouTubeId(url) {
@@ -20,35 +22,225 @@ function getYouTubeId(url) {
   return match && match[2].length === 11 ? match[2] : null
 }
 
+/* ── Product search dropdown ──────────────────────────── */
+function ProductPicker({ selected, onSelect }) {
+const BackendUrl = process.env.NEXT_PUBLIC_BACKEND_URL || ""
+  const [open, setOpen] = useState(false)
+  const [term, setTerm] = useState("")
+  const [items, setItems] = useState([])
+  const [page, setPage] = useState(1)
+  const [hasNext, setHasNext] = useState(false)
+  const [loading, setLoading] = useState(false)
+  const [loadingMore, setLoadingMore] = useState(false)
+  const containerRef = useRef(null)
+  const listRef = useRef(null)
+  const debounceRef = useRef(null)
+
+  // Debounced search
+  useEffect(() => {
+    if (debounceRef.current) clearTimeout(debounceRef.current)
+    if (!term.trim()) {
+      setItems([])
+      setHasNext(false)
+      setPage(1)
+      return
+    }
+    debounceRef.current = setTimeout(() => {
+      loadPage(1, false)
+    }, 300)
+    return () => clearTimeout(debounceRef.current)
+  }, [term])
+
+  async function loadPage(pageNum, append) {
+    if (pageNum === 1) setLoading(true)
+    else setLoadingMore(true)
+    try {
+      const res = await searchProductsForReel(term, pageNum, 10)
+      setItems((prev) => (append ? [...prev, ...res.items] : res.items))
+      setHasNext(res.hasNext)
+      setPage(pageNum)
+    } catch {
+      if (!append) setItems([])
+    } finally {
+      setLoading(false)
+      setLoadingMore(false)
+    }
+  }
+
+  // Infinite scroll within dropdown
+  function handleScroll(e) {
+    const el = e.currentTarget
+    if (loadingMore || loading || !hasNext) return
+    if (el.scrollTop + el.clientHeight >= el.scrollHeight - 40) {
+      loadPage(page + 1, true)
+    }
+  }
+
+  // Close on outside click
+  useEffect(() => {
+    function handleClick(e) {
+      if (containerRef.current && !containerRef.current.contains(e.target)) {
+        setOpen(false)
+      }
+    }
+    document.addEventListener("mousedown", handleClick)
+    return () => document.removeEventListener("mousedown", handleClick)
+  }, [])
+
+  return (
+    <div className="relative flex-1" ref={containerRef}>
+      {/* Selected product chip */}
+      {selected ? (
+        <div className="flex items-center gap-2 rounded-md border border-slate-200 bg-slate-50 px-3 py-2">
+          {selected.image && (
+            <div className="relative h-8 w-8 shrink-0 overflow-hidden rounded border bg-white">
+              <Image
+                src={`${BackendUrl}${selected.image}`}
+                alt={selected.name}
+                fill
+                sizes="32px"
+                className="object-contain p-0.5"
+              />
+            </div>
+          )}
+          <span className="min-w-0 flex-1 truncate text-sm font-medium text-slate-800">
+            {selected.name}
+          </span>
+          <button
+            type="button"
+            onClick={() => onSelect(null)}
+            className="rounded-full p-1 text-slate-400 hover:bg-slate-200 hover:text-slate-600"
+            aria-label="Remove product"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      ) : (
+        <button
+          type="button"
+          onClick={() => setOpen((v) => !v)}
+          className="flex w-full items-center gap-2 rounded-md border px-3 py-2 text-left text-sm text-slate-500 outline-none focus:border-red-400"
+        >
+          <Search className="h-4 w-4 shrink-0 text-slate-400" />
+          <span className="truncate">
+            {selected ? selected.name : "Select product for this reel..."}
+          </span>
+        </button>
+      )}
+
+      {/* Dropdown */}
+      {open && (
+        <div className="absolute left-0 right-0 z-30 mt-1 rounded-md border bg-white shadow-lg">
+          <div className="border-b p-2">
+            <div className="flex items-center gap-2 rounded-md border px-2 py-1.5">
+              <Search className="h-3.5 w-3.5 text-slate-400" />
+              <input
+                autoFocus
+                value={term}
+                onChange={(e) => setTerm(e.target.value)}
+                placeholder="Search products..."
+                className="flex-1 bg-transparent text-sm outline-none"
+              />
+              {term && (
+                <button
+                  type="button"
+                  onClick={() => setTerm("")}
+                  className="text-slate-400 hover:text-slate-600"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div
+            ref={listRef}
+            onScroll={handleScroll}
+            className="max-h-60 overflow-y-auto"
+          >
+            {!term.trim() ? (
+              <p className="p-3 text-xs text-slate-400">
+                Type to search products.
+              </p>
+            ) : loading ? (
+              <div className="flex justify-center p-4">
+                <Loader2 className="h-4 w-4 animate-spin text-slate-400" />
+              </div>
+            ) : items.length === 0 ? (
+              <p className="p-3 text-xs text-slate-400">No products found.</p>
+            ) : (
+              <>
+                {items.map((p) => (
+                  <button
+                    key={p._id}
+                    type="button"
+                    onClick={() => {
+                      onSelect(p)
+                      setOpen(false)
+                      setTerm("")
+                    }}
+                    className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-slate-50"
+                  >
+                    {p.image && (
+                      <div className="relative h-8 w-8 shrink-0 overflow-hidden rounded border bg-white">
+                        <Image
+                          src={`${BackendUrl}${p.image}`}
+                          alt={p.name}
+                          fill
+                          sizes="32px"
+                          className="object-contain p-0.5"
+                        />
+                      </div>
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate font-medium text-slate-800">{p.name}</p>
+                      {p.price != null && (
+                        <p className="text-xs text-slate-500">₹{p.price}</p>
+                      )}
+                    </div>
+                  </button>
+                ))}
+                {loadingMore && (
+                  <div className="flex justify-center p-2">
+                    <Loader2 className="h-4 w-4 animate-spin text-slate-400" />
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
 export default function ReferralsPage() {
+
+  const BackendUrl = process.env.NEXT_PUBLIC_BACKEND_URL || ""
+
   const { customer, refresh } = useCustomerAuth()
   const [copied, setCopied] = useState(null)
 
-  // Reels state
   const [reels, setReels] = useState([])
   const [page, setPage] = useState(1)
   const [hasMore, setHasMore] = useState(false)
   const [loadingReels, setLoadingReels] = useState(true)
   const [loadingMore, setLoadingMore] = useState(false)
   const [reelInput, setReelInput] = useState("")
+  const [selectedProduct, setSelectedProduct] = useState(null)
   const [adding, setAdding] = useState(false)
   const [error, setError] = useState("")
   const [deleteTarget, setDeleteTarget] = useState(null)
   const [deletingId, setDeletingId] = useState(null)
 
-  // Earnings & payout state
   const [earnings, setEarnings] = useState({
     walletBalance: 0,
     totalEarned: 0,
     pendingEarnings: 0,
   })
   const [payout, setPayout] = useState({
-    type: "",
-    accountNumber: "",
-    ifscCode: "",
-    accountHolderName: "",
-    bankName: "",
-    upiId: "",
+    type: "", accountNumber: "", ifscCode: "",
+    accountHolderName: "", bankName: "", upiId: "",
   })
   const [loadingPayout, setLoadingPayout] = useState(true)
   const [savingPayout, setSavingPayout] = useState(false)
@@ -58,7 +250,6 @@ export default function ReferralsPage() {
 
   const origin = typeof window !== "undefined" ? window.location.origin : ""
 
-  /* ── Load reels ──────────────────────────────────────── */
   const loadReels = useCallback(async (pageNum = 1, append = false) => {
     if (pageNum === 1) setLoadingReels(true)
     else setLoadingMore(true)
@@ -76,11 +267,8 @@ export default function ReferralsPage() {
     }
   }, [])
 
-  useEffect(() => {
-    loadReels(1, false)
-  }, [loadReels])
+  useEffect(() => { loadReels(1, false) }, [loadReels])
 
-  /* ── Load payout + earnings ──────────────────────────── */
   useEffect(() => {
     let cancelled = false
     getPayoutMethod()
@@ -97,18 +285,13 @@ export default function ReferralsPage() {
         }
       })
       .catch(() => {})
-      .finally(() => {
-        if (!cancelled) setLoadingPayout(false)
-      })
+      .finally(() => { if (!cancelled) setLoadingPayout(false) })
     return () => { cancelled = true }
   }, [])
 
-  /* ── Save payout ─────────────────────────────────────── */
   async function handleSavePayout(e) {
     e.preventDefault()
-    setPayoutError("")
-    setPayoutSuccess(false)
-    setSavingPayout(true)
+    setPayoutError(""); setPayoutSuccess(false); setSavingPayout(true)
     try {
       const payload = { type: payoutType }
       if (payoutType === "bank") {
@@ -136,7 +319,6 @@ export default function ReferralsPage() {
     }
   }
 
-  /* ── Copy & Share ────────────────────────────────────── */
   async function copy(text, key) {
     try {
       await navigator.clipboard.writeText(text)
@@ -155,16 +337,18 @@ export default function ReferralsPage() {
     }
   }
 
-  /* ── Add reel ────────────────────────────────────────── */
   async function handleAddReel(e) {
     e.preventDefault()
     setError("")
     if (!reelInput.trim()) return setError("Please paste a reel link.")
+    if (!selectedProduct) return setError("Please select a product.")
     setAdding(true)
     try {
-      const res = await addReel(reelInput.trim())
+      // console.log("selectedProduct", selectedProduct)
+      const res = await addReel(reelInput.trim(), selectedProduct._id)
       setReels((prev) => [res.data, ...prev])
       setReelInput("")
+      setSelectedProduct(null)
     } catch (err) {
       setError(err.message || "Failed to add reel.")
     } finally {
@@ -172,7 +356,6 @@ export default function ReferralsPage() {
     }
   }
 
-  /* ── Delete reel ─────────────────────────────────────── */
   async function confirmDelete() {
     if (!deleteTarget) return
     setDeletingId(deleteTarget)
@@ -204,7 +387,6 @@ export default function ReferralsPage() {
         className="mx-auto w-full rounded shadow border-2 border-slate-100"
       />
 
-      {/* ── Earnings Summary ─────────────────────────── */}
       <section className="grid gap-3 sm:grid-cols-3">
         <div className="rounded-xl border bg-white p-4 shadow-sm">
           <div className="flex items-center gap-2">
@@ -244,7 +426,7 @@ export default function ReferralsPage() {
         </div>
       </section>
 
-      {/* ── Payout Method ─────────────────────────────── */}
+      {/* Payout Method */}
       <section className="rounded-2xl border bg-white p-5 shadow-sm">
         <div className="mb-3 flex items-center gap-2">
           <Wallet className="h-5 w-5 text-red-600" />
@@ -288,46 +470,29 @@ export default function ReferralsPage() {
 
             {payoutType === "bank" ? (
               <div className="grid gap-3 sm:grid-cols-2">
-                <Field
-                  label="Account Holder Name *"
-                  value={payout.accountHolderName || ""}
+                <Field label="Account Holder Name *" value={payout.accountHolderName || ""}
                   onChange={(v) => setPayout({ ...payout, accountHolderName: v })}
-                  placeholder="Full name as on bank account"
-                />
-                <Field
-                  label="Account Number *"
-                  value={payout.accountNumber || ""}
+                  placeholder="Full name as on bank account" />
+                <Field label="Account Number *" value={payout.accountNumber || ""}
                   onChange={(v) => setPayout({ ...payout, accountNumber: v })}
-                  placeholder="1234567890"
-                />
-                <Field
-                  label="IFSC Code *"
-                  value={payout.ifscCode || ""}
+                  placeholder="1234567890" />
+                <Field label="IFSC Code *" value={payout.ifscCode || ""}
                   onChange={(v) => setPayout({ ...payout, ifscCode: v.toUpperCase() })}
-                  placeholder="SBIN0001234"
-                />
-                <Field
-                  label="Bank Name"
-                  value={payout.bankName || ""}
+                  placeholder="SBIN0001234" />
+                <Field label="Bank Name" value={payout.bankName || ""}
                   onChange={(v) => setPayout({ ...payout, bankName: v })}
-                  placeholder="State Bank of India"
-                />
+                  placeholder="State Bank of India" />
               </div>
             ) : (
               <div className="grid gap-3">
-                <Field
-                  label="UPI ID *"
-                  value={payout.upiId || ""}
+                <Field label="UPI ID *" value={payout.upiId || ""}
                   onChange={(v) => setPayout({ ...payout, upiId: v })}
-                  placeholder="yourname@upi"
-                />
+                  placeholder="yourname@upi" />
               </div>
             )}
 
             {payoutError && (
-              <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">
-                {payoutError}
-              </p>
+              <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{payoutError}</p>
             )}
             {payoutSuccess && (
               <p className="flex items-center gap-2 rounded-md bg-green-50 px-3 py-2 text-sm text-green-700">
@@ -336,16 +501,9 @@ export default function ReferralsPage() {
             )}
 
             <div className="flex items-center gap-3">
-              <button
-                type="submit"
-                disabled={savingPayout}
-                className="inline-flex items-center gap-2 rounded-md bg-black px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
-              >
-                {savingPayout ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <Check className="h-4 w-4" />
-                )}
+              <button type="submit" disabled={savingPayout}
+                className="inline-flex items-center gap-2 rounded-md bg-black px-4 py-2 text-sm font-medium text-white disabled:opacity-50">
+                {savingPayout ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
                 Save Payout Method
               </button>
               {payout.confirmedAt && (
@@ -358,16 +516,16 @@ export default function ReferralsPage() {
         )}
       </section>
 
-      {/* ── Reels Section ──────────────────────────────── */}
+      {/* Reels */}
       <section className="rounded-2xl border bg-white p-5 shadow-sm">
         <div className="mb-3 flex items-center gap-2">
           <Video className="h-5 w-5 text-red-600" />
           <h2 className="text-lg font-semibold">Your Reels</h2>
         </div>
         <p className="mb-4 text-sm text-slate-500">
-          Add your social media reel links. Each reel gets a unique shareable code
-          so you can track which reel brings in customers. You earn 10% commission
-          on every completed order.
+          Add your social media reel links and link each one to a product. Each reel gets
+          a unique shareable code so you can track which reel brings in customers.
+          You earn 10% commission on every completed order.
         </p>
 
         <form onSubmit={handleAddReel} className="flex flex-col gap-2 sm:flex-row">
@@ -378,6 +536,7 @@ export default function ReferralsPage() {
             placeholder="https://instagram.com/reel/... or https://youtube.com/shorts/..."
             className="flex-1 rounded-md border px-3 py-2 text-sm outline-none focus:border-red-400"
           />
+          <ProductPicker selected={selectedProduct} onSelect={setSelectedProduct} />
           <button
             type="submit"
             disabled={adding}
@@ -400,7 +559,7 @@ export default function ReferralsPage() {
               <Video className="mx-auto mb-2 h-10 w-10 text-slate-300" />
               <p className="text-sm font-medium text-slate-600">No reels added yet</p>
               <p className="mt-1 text-xs text-slate-400">
-                Paste a link above to generate your first tracking code.
+                Paste a link above and pick a product to generate your first tracking code.
               </p>
             </div>
           ) : (
@@ -410,20 +569,16 @@ export default function ReferralsPage() {
               const isInstagram = r.reel.includes("instagram.com")
               const isDirectVideo = r.reel.match(/\.(mp4|webm|mov)(\?.*)?$/i)
               const ytId = isYouTube ? getYouTubeId(r.reel) : null
+              const product = r.productId && typeof r.productId === "object" ? r.productId : null
               return (
-                <div
-                  key={r._id}
-                  className="flex flex-col gap-3 rounded-xl border bg-slate-50/50 p-3 transition-colors hover:bg-white sm:flex-row sm:items-start"
-                >
+                <div key={r._id}
+                  className="flex flex-col gap-3 rounded-xl border bg-slate-50/50 p-3 transition-colors hover:bg-white sm:flex-row sm:items-start">
                   <div className="relative h-24 w-20 shrink-0 overflow-hidden rounded-lg border bg-slate-200">
                     {isDirectVideo ? (
                       <video src={r.reel} className="h-full w-full object-cover" muted playsInline />
                     ) : ytId ? (
-                      <img
-                        src={`https://img.youtube.com/vi/${ytId}/0.jpg`}
-                        alt="YouTube Preview"
-                        className="h-full w-full object-cover"
-                      />
+                      <img src={`https://img.youtube.com/vi/${ytId}/0.jpg`} alt="YouTube Preview"
+                        className="h-full w-full object-cover" />
                     ) : isInstagram ? (
                       <div className="flex h-full w-full flex-col items-center justify-center bg-gradient-to-tr from-yellow-400 via-pink-500 to-purple-500 text-white">
                         <Play className="h-6 w-6 fill-white" />
@@ -437,15 +592,14 @@ export default function ReferralsPage() {
                   </div>
                   <div className="flex min-w-0 flex-1 flex-col gap-2">
                     <div>
-                      <a
-                        href={r.reel}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 truncate text-sm font-semibold text-slate-800 hover:text-blue-600 hover:underline"
-                      >
+                      <a href={r.reel} target="_blank" rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 truncate text-sm font-semibold text-slate-800 hover:text-blue-600 hover:underline me-2">
                         {isYouTube ? "YouTube Video" : isInstagram ? "Instagram Reel" : r.reel}
                         <ExternalLink className="h-3 w-3 shrink-0 text-slate-400" />
                       </a>
+
+                  
+
                       <div className="mt-2 flex flex-wrap items-center gap-2">
                         <div className="flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2 py-1">
                           <span className="text-[10px] font-semibold uppercase text-slate-400">Code:</span>
@@ -458,11 +612,30 @@ export default function ReferralsPage() {
                         </span>
                       </div>
                     </div>
+
+                        {/* Product chip */}
+                      {product && (
+                        <div className="mt-2 w-fit inline-flex items-center gap-2 rounded-md border border-slate-200 bg-white px-2 py-1 ">
+                          {product.image && (
+                            <div className="relative h-6 w-6 shrink-0 overflow-hidden rounded border bg-slate-50">
+                              <Image src={`${BackendUrl}${product.image}`} alt={product.name} fill sizes="24px"
+                                className="object-contain p-0.5" />
+                            </div>
+                          )}
+                          <span className="max-w-[180px] truncate text-xs font-medium text-slate-700">
+                            {product.name}
+                          </span>
+                          {product.slug && (
+                            <a href={`/product/${product.slug}`} target="_blank" rel="noopener noreferrer"
+                              className="text-slate-400 hover:text-red-600">
+                              <ExternalLink className="h-3 w-3" />
+                            </a>
+                          )}
+                        </div>
+                      )}
                     <div className="mt-auto flex flex-wrap items-center gap-2 pt-1">
-                      <button
-                        onClick={() => copy(reelShareUrl, r._id)}
-                        className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium shadow-sm transition hover:bg-slate-50"
-                      >
+                      <button onClick={() => copy(reelShareUrl, r._id)}
+                        className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium shadow-sm transition hover:bg-slate-50">
                         {copied === r._id ? (
                           <><Check className="h-3.5 w-3.5 text-green-600" /> <span className="text-green-600">Copied</span></>
                         ) : (
@@ -470,18 +643,12 @@ export default function ReferralsPage() {
                         )}
                       </button>
                       <button
-                        onClick={() =>
-                          share(reelShareUrl, `Check out this product! Use my code ${r.reelCode} for 10% off.`)
-                        }
-                        className="inline-flex items-center gap-1 rounded-md bg-black px-3 py-1.5 text-xs font-medium text-white shadow-sm transition hover:bg-slate-800"
-                      >
+                        onClick={() => share(reelShareUrl, `Check out this product! Use my code ${r.reelCode} for 10% off.`)}
+                        className="inline-flex items-center gap-1 rounded-md bg-black px-3 py-1.5 text-xs font-medium text-white shadow-sm transition hover:bg-slate-800">
                         <Share2 className="h-3.5 w-3.5" /> Share
                       </button>
-                      <button
-                        onClick={() => setDeleteTarget(r._id)}
-                        aria-label="Delete reel"
-                        className="ml-auto rounded-md p-1.5 text-slate-400 transition hover:bg-red-50 hover:text-red-600"
-                      >
+                      <button onClick={() => setDeleteTarget(r._id)} aria-label="Delete reel"
+                        className="ml-auto rounded-md p-1.5 text-slate-400 transition hover:bg-red-50 hover:text-red-600">
                         <Trash2 className="h-4 w-4" />
                       </button>
                     </div>
@@ -492,11 +659,8 @@ export default function ReferralsPage() {
           )}
 
           {hasMore && !loadingReels && (
-            <button
-              onClick={() => loadReels(page + 1, true)}
-              disabled={loadingMore}
-              className="mx-auto mt-4 flex items-center gap-1 rounded-full border border-slate-300 bg-white px-5 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-50"
-            >
+            <button onClick={() => loadReels(page + 1, true)} disabled={loadingMore}
+              className="mx-auto mt-4 flex items-center gap-1 rounded-full border border-slate-300 bg-white px-5 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-50">
               {loadingMore ? <Loader2 className="h-4 w-4 animate-spin" /> : <ChevronDown className="h-4 w-4" />}
               Load more
             </button>
@@ -504,10 +668,9 @@ export default function ReferralsPage() {
         </div>
       </section>
 
-      {/* How it works */}
       <section className="grid gap-3 sm:grid-cols-3">
         <Step n="1" icon={Share2} title="Post a Reel" desc="Create a video featuring our products." />
-        <Step n="2" icon={Link2} title="Get your Link" desc="Paste the link here to get your unique tracking code." />
+        <Step n="2" icon={Link2} title="Get your Link" desc="Paste the link and pick the product." />
         <Step n="3" icon={IndianRupee} title="Earn 10%" desc="Earn 10% commission 5 days after the order is delivered." />
       </section>
 
@@ -516,7 +679,6 @@ export default function ReferralsPage() {
         Customer must use your Reel Link at checkout for you to earn.
       </p>
 
-      {/* Delete Confirmation Modal */}
       {deleteTarget && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">
           <div className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-2xl">
@@ -530,18 +692,12 @@ export default function ReferralsPage() {
               </p>
             </div>
             <div className="mt-6 flex gap-3">
-              <button
-                onClick={() => setDeleteTarget(null)}
-                disabled={!!deletingId}
-                className="flex-1 rounded-lg border border-slate-300 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-              >
+              <button onClick={() => setDeleteTarget(null)} disabled={!!deletingId}
+                className="flex-1 rounded-lg border border-slate-300 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50">
                 Cancel
               </button>
-              <button
-                onClick={confirmDelete}
-                disabled={!!deletingId}
-                className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-red-600 py-2.5 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-50"
-              >
+              <button onClick={confirmDelete} disabled={!!deletingId}
+                className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-red-600 py-2.5 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-50">
                 {deletingId ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
                 Delete
               </button>
@@ -553,14 +709,11 @@ export default function ReferralsPage() {
   )
 }
 
-/* ── Subcomponents ─────────────────────────────────────── */
 function Step({ n, icon: Icon, title, desc }) {
   return (
     <div className="rounded-xl border bg-white p-4 shadow-sm">
       <div className="mb-2 flex items-center gap-2">
-        <span className="flex h-6 w-6 items-center justify-center rounded-full bg-red-50 text-xs font-bold text-red-600">
-          {n}
-        </span>
+        <span className="flex h-6 w-6 items-center justify-center rounded-full bg-red-50 text-xs font-bold text-red-600">{n}</span>
         <Icon className="h-4 w-4 text-red-600" />
       </div>
       <p className="font-semibold">{title}</p>
@@ -573,12 +726,8 @@ function Field({ label, value, onChange, placeholder }) {
   return (
     <label className="block text-sm">
       <span className="mb-1 block text-xs font-medium text-slate-600">{label}</span>
-      <input
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        placeholder={placeholder}
-        className="w-full rounded-md border px-3 py-2 text-sm outline-none focus:border-red-400"
-      />
+      <input value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder}
+        className="w-full rounded-md border px-3 py-2 text-sm outline-none focus:border-red-400" />
     </label>
   )
 }

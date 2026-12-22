@@ -49,10 +49,10 @@ export const getOrder = (id) => jsonFetch(`/orders/${id}`)
 export const getReels = (page = 1, limit = 10) =>
   jsonFetch(`/reels?page=${page}&limit=${limit}`)
 
-export const addReel = (reel) =>
+export const addReel = (reel, productId) =>
   jsonFetch("/reels", {
     method: "POST",
-    body: JSON.stringify({ reel }),
+    body: JSON.stringify({ reel, productId }),
   })
 
 export const deleteReel = (id) =>
@@ -67,3 +67,26 @@ export const updatePayoutMethod = (payload) =>
     method: "PUT",
     body: JSON.stringify(payload),
   })
+
+
+  /* ── Products (search for reel form) ──────────────────── */
+export const searchProductsForReel = async (term = "", page = 1, limit = 10) => {
+  if (!term?.trim()) return { items: [], hasNext: false, page }
+
+  const params = new URLSearchParams()
+  params.set("searchTerm", term.trim())
+  params.set("limit", String(limit))
+  params.set("page", String(page))
+
+  const res = await fetch(`${apiUrl}/products?${params.toString()}`, {
+    method: "GET",
+    cache: "no-store",
+  })
+  if (!res.ok) return { items: [], hasNext: false, page }
+  const json = await res.json()
+  return {
+    items: json.data ?? [],
+    hasNext: json.pagination?.hasNext ?? false,
+    page: json.pagination?.page ?? page,
+  }
+}

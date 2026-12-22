@@ -635,9 +635,9 @@ export const verifyRazorpayPayment = async (req, res) => {
     const customer = await Customer.findById(order.user);
     if (customer) {
       await finalizeOrder(order, customer);
-      sendOrderConfirmationEmail(order, customer).catch((err) =>
-        console.error("Order confirmation email failed:", err)
-      );
+      // sendOrderConfirmationEmail(order, customer).catch((err) =>
+      //   console.error("Order confirmation email failed:", err)
+      // );
     }
 
     return res.status(200).json({ success: true, order });

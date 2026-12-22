@@ -85,6 +85,14 @@ export function ProductDetail({
 
             <ProductActions product={product} />
 
+            {/* <razorpay-trusted-business
+              key={process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID}
+              dark-mode="true"
+              hide_attributes="age, transaction_history, return_policy"
+            /> */}
+
+
+
             <div className="flex justify-between gap-4 p-3 bg-white rounded-lg shadow border-2 border-red-600">
               <div className="flex flex-col items-center justify-center">
                 <TruckElectric className="w-7 md:w-10 h-13 text-red-600" />

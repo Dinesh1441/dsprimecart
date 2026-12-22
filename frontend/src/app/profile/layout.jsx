@@ -16,7 +16,7 @@ import { useCustomerAuth } from "@/lib/customer-auth-context"
 const NAV = [
   { href: "/profile", label: "Overview", icon: User, exact: true },
   { href: "/profile/orders", label: "My Orders", icon: Package },
-  { href: "/profile/addresses", label: "Addresses", icon: MapPin },
+  // { href: "/profile/addresses", label: "Addresses", icon: MapPin },
   { href: "/profile/referrals", label: "Creators", icon: Gift },
 ]
 

@@ -1,10 +1,8 @@
 import crypto from "crypto";
 import Reels from "../models/reelsModel.js";
-import { verifyReelUrl, detectReelType } from "../utils/validateReelUrl.js";
-/**
- * Generate a unique, URL-safe short code for a reel.
- * Example: "R-X9A2B4"
- */
+import Product from "../models/productModel.js";
+import { verifyReelUrl } from "../utils/validateReelUrl.js";
+
 const generateReelCode = async () => {
   const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
   let code;
@@ -39,7 +37,12 @@ export const getReels = async (req, res) => {
     const query = { userId: req.user._id };
 
     const [reels, total] = await Promise.all([
-      Reels.find(query).sort({ createdAt: -1 }).skip(skip).limit(limit).lean(),
+      Reels.find(query)
+        .populate("productId", "name slug image price")
+        .sort({ createdAt: -1 })
+        .skip(skip)
+        .limit(limit)
+        .lean(),
       Reels.countDocuments(query),
     ]);
 
@@ -62,11 +65,13 @@ export const getReels = async (req, res) => {
 
 /**
  * POST /api/reels
- * Body: { reel: "https://..." }
+ * Body: { reel: "https://...", productId: "..." }
  */
 export const addReel = async (req, res) => {
   try {
-    const { reel } = req.body;
+    const { reel, productId } = req.body;
+
+    console.log("addReel req.body:", req.body);
 
     if (!reel?.trim()) {
       return res.status(400).json({
@@ -75,7 +80,23 @@ export const addReel = async (req, res) => {
       });
     }
 
-    // 1. Verify the reel link is real and reachable
+    if (!productId) {
+      return res.status(400).json({
+        success: false,
+        message: "Product is required.",
+      });
+    }
+
+    // Validate product exists
+    const product = await Product.findById(productId).lean();
+    if (!product) {
+      return res.status(404).json({
+        success: false,
+        message: "Product not found.",
+      });
+    }
+
+    // Verify the reel link is real and reachable
     const check = await verifyReelUrl(reel);
     if (!check.valid) {
       return res.status(400).json({
@@ -84,7 +105,7 @@ export const addReel = async (req, res) => {
       });
     }
 
-    // 2. Prevent the same user from submitting the same reel twice
+    // Prevent the same user from submitting the same reel twice
     const already = await Reels.findOne({
       userId: req.user._id,
       reel: reel.trim(),
@@ -97,19 +118,25 @@ export const addReel = async (req, res) => {
       });
     }
 
-    // 3. Generate code + save
+    // Generate code + save
     const reelCode = await generateReelCode();
     const newReel = await Reels.create({
       reel: reel.trim(),
       userId: req.user._id,
+      productId,
       reelCode,
       platform: check.type,
       title: check.meta?.title || "",
     });
 
+    // Populate product for response
+    const populated = await Reels.findById(newReel._id)
+      .populate("productId", "name slug image price")
+      .lean();
+
     return res.status(201).json({
       success: true,
-      data: newReel,
+      data: populated,
       verified: true,
       platform: check.type,
     });
@@ -118,6 +145,7 @@ export const addReel = async (req, res) => {
     return res.status(500).json({ success: false, message: error.message });
   }
 };
+
 /**
  * DELETE /api/reels/:id
  * Delete a reel owned by the user
