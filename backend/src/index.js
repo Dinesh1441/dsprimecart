@@ -7,6 +7,7 @@ import path from "path"
 import { fileURLToPath } from "url"
 import rateLimit from "express-rate-limit"
 import cron from "node-cron";
+import cookieParser from "cookie-parser";
 
 import { connectDB } from "./config/db.js"
 import authRoutes from "./routes/authRoutes.js"
@@ -16,7 +17,6 @@ import categoryRoutes from "./routes/categoriesRoutes.js"
 import uploadRoutes from "./routes/uploadRoutes.js"
 import subcategoryRoutes from "./routes/subcategoriesRoutes.js"
 import { errorHandler, notFound } from "./middleware/errorHandler.js"
-import cookieParser from "cookie-parser";
 import customerRoutes from "./routes/customerRoutes.js";
 import orderRoutes from "./routes/orderRoutes.js";
 import reelRoutes from "./routes/reelRoutes.js";
@@ -24,20 +24,41 @@ import productVideoRoutes from "./routes/productVideoRoutes.js";
 import { creditDueCommissions } from "./controllers/orderController.js";
 import creatorRoutes from "./routes/creatorRoutes.js";
 
-
-
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const app = express()
 
+// ✅ Trust Railway's proxy so secure cookies work
+app.set("trust proxy", 1);
+
 app.use(helmet({ crossOriginResourcePolicy: { policy: "cross-origin" } }))
+
+// ✅ Correct CORS origin array
+const allowedOrigins = [
+  ...(process.env.CORS_ORIGIN
+    ? process.env.CORS_ORIGIN.split(",").map((o) => o.trim())
+    : []),
+  "http://localhost:3000",
+  "http://localhost:5173",
+  "https://dsprimecart.vercel.app",
+].filter(Boolean);
+
 app.use(
   cors({
-    origin: [ `${process.env.CORS_ORIGIN?.split(",") ?? "*"}`,'http://localhost:3000', "http://localhost:5173", "https://dsprimecart.vercel.app"],
-
+    origin: allowedOrigins,
     credentials: true,
   })
 )
-app.use(express.json({ limit: "10mb" }))
+
+// ✅ Single express.json with rawBody capture (needed for Razorpay webhook)
+app.use(
+  express.json({
+    limit: "10mb",
+    verify: (req, res, buf) => {
+      req.rawBody = buf;
+    },
+  })
+)
+
 app.use(morgan("dev"))
 app.use(cookieParser());
 
@@ -56,12 +77,8 @@ app.use("/api/customers", customerRoutes);
 app.use("/api/orders", orderRoutes);
 app.use("/api/reels", reelRoutes);
 app.use("/api/product-videos", productVideoRoutes);
-app.use("/api/creators", creatorRoutes); 
-// Serve uploaded files
+app.use("/api/creators", creatorRoutes);
 
-
-
-// Every hour — credit commissions due after 5-day hold
 cron.schedule("0 * * * *", async () => {
   try {
     const result = await creditDueCommissions();
@@ -79,10 +96,6 @@ app.use(
 app.get("/api/health", (_req, res) =>
   res.json({ ok: true, uptime: process.uptime() })
 )
-
-app.use(express.json({
-  verify: (req, res, buf) => { req.rawBody = buf; }
-}));
 
 app.use(notFound)
 app.use(errorHandler)

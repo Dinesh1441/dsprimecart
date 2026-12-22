@@ -112,17 +112,6 @@ export async function sendOrderConfirmationEmail(order, customer) {
         </div>
       </div>
 
-      <div style="margin-top:20px;padding:12px;background:#fafafa;border-radius:6px">
-        <div style="font-size:12px;color:#888;margin-bottom:4px">Shipping Address</div>
-        <div style="color:#333;font-size:13px;line-height:1.6">
-          ${order.address?.fullName || ""}<br/>
-          ${order.address?.line1 || ""}${order.address?.line2 ? ", " + order.address.line2 : ""}<br/>
-          ${order.address?.city || ""}, ${order.address?.state || ""} ${order.address?.pincode || ""}<br/>
-          ${order.address?.country || "India"}<br/>
-          📞 ${order.address?.phone || ""}
-        </div>
-      </div>
-
       <div style="margin-top:16px;font-size:13px;color:#333">
         <strong>Payment:</strong> ${order.paymentMethod === "cod" ? "Cash on Delivery" : "Online"} 
         (${order.paymentStatus})
