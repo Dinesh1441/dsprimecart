@@ -49,7 +49,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     openGraph: {
       title: product.name,
       description: product.description,
-      url: `${siteUrl}/products/${slug}`,
+      url: `${siteUrl}/product/${slug}`,
       type: "website",
       images: [
         {
