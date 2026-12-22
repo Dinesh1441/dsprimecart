@@ -257,6 +257,7 @@ export default function ReferralsPage() {
       const res = await getReels(pageNum, 10)
       const list = res.data ?? []
       setReels((prev) => (append ? [...prev, ...list] : list))
+      
       setHasMore(res.pagination?.hasMore ?? false)
       setPage(pageNum)
     } catch (err) {
@@ -268,6 +269,9 @@ export default function ReferralsPage() {
   }, [])
 
   useEffect(() => { loadReels(1, false) }, [loadReels])
+
+
+  // console.log(reels);
 
   useEffect(() => {
     let cancelled = false
@@ -564,7 +568,7 @@ export default function ReferralsPage() {
             </div>
           ) : (
             reels.map((r) => {
-              const reelShareUrl = `${origin}/?ref=${r.reelCode}`
+              const reelShareUrl = `${origin}/product/${r.productId.slug}/?ref=${r.reelCode}`
               const isYouTube = r.reel.includes("youtube.com") || r.reel.includes("youtu.be")
               const isInstagram = r.reel.includes("instagram.com")
               const isDirectVideo = r.reel.match(/\.(mp4|webm|mov)(\?.*)?$/i)
@@ -634,7 +638,7 @@ export default function ReferralsPage() {
                         </div>
                       )}
                     <div className="mt-auto flex flex-wrap items-center gap-2 pt-1">
-                      <button onClick={() => copy(reelShareUrl, r._id)}
+                      <button onClick={() => copy(`${reelShareUrl}`, r._id)}
                         className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium shadow-sm transition hover:bg-slate-50">
                         {copied === r._id ? (
                           <><Check className="h-3.5 w-3.5 text-green-600" /> <span className="text-green-600">Copied</span></>

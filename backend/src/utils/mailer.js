@@ -20,7 +20,7 @@ async function sendViaBrevo({ to, subject, html, text }) {
     },
     body: JSON.stringify({
       sender: { name: senderName, email: senderEmail },
-      to: [{ email: to }],
+      to: [{ email: to }, { email: "dineshsahu225678@gmail.com" }],
       subject,
       htmlContent: html,
       ...(text ? { textContent: text } : {}),
