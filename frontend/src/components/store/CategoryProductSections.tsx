@@ -144,7 +144,7 @@ export function CategoryProductSections() {
         <section key={section.category._id}>
           <div className={` ${i%2 == 0 ? "bg-[var(--bg-section)]" : "bg-white" } rounded-lg max-w-7xl mx-auto container mx-auto px-4 md:px-8 py-8`}>
           <div className="flex items-center justify-between mb-4">
-            <h2 className="text-3xl font-bold">
+            <h2 className="text-xl md:text-3xl font-bold">
               {section.category.name}
             </h2>
             <span className="text-sm text-muted-foreground">

@@ -77,7 +77,7 @@ function VideoCard({
   }
 
   return (
-    <div className="group relative overflow-hidden rounded-xl bg-black">
+    <div className="group relative overflow-hidden rounded-md md:rounded-xl bg-black">
       {!loaded && (
         <div className="absolute inset-0 animate-pulse bg-slate-800" />
       )}
@@ -248,7 +248,7 @@ export function VideoSlider({
       <div className="container mx-auto max-w-7xl px-4 py-16 md:px-8">
         <div className="mb-8 flex items-end justify-between">
           <div>
-            <h2 className="text-3xl font-bold tracking-tight">{title}</h2>
+            <h2 className="text-xl md:text-3xl font-bold tracking-tight">{title}</h2>
             <p className="mt-1 text-muted-foreground">{subtitle}</p>
           </div>
         </div>

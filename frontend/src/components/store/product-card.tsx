@@ -19,7 +19,7 @@ export function ProductCard({ product }: ProductCardProps) {
   const inStock = product.stock > 0
 
   return (
-    <div className="group relative flex flex-col rounded md:rounded-xl border bg-white overflow-hidden transition-shadow hover:shadow-md">
+    <div className="group relative flex flex-col rounded-md md:rounded-xl border bg-white overflow-hidden transition-shadow hover:shadow-md">
       {/* Image */}
       <Link
         href={`/product/${product.slug}`}
@@ -70,7 +70,7 @@ export function ProductCard({ product }: ProductCardProps) {
             ₹{product.price.toFixed(2)}
           </span>
           <span className="md:text-sm text-xs text-muted-foreground font-semibold">
-            <del>₹{product.price.toFixed(2)}</del>
+            <del>₹{product.mrp.toFixed(2)}</del>
           </span>
           </div>
           <AddToCartButton product={product}/>
