@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge"
 import { useCartStore } from "@/lib/cart-store"
 import { AddToCartButton } from "@/components/store/add-to-cart"
 import { AddToWishlistButton } from "@/components/store/add-to-wishlist-button"
+import { StarRating } from "./star-rating"
 
 interface ProductCardProps {
   product: Product
@@ -48,7 +49,9 @@ export function ProductCard({ product }: ProductCardProps) {
 
       {/* Content */}
       <div className="flex flex-1 flex-col gap-2 md:p-4 p-2">
+        <StarRating rating={4}  />
         <div className="flex items-start justify-between gap-2">
+          
           <Link
             href={`/product/${product.slug}`}
             className="text-xs md:text-sm capitalize font-medium leading-tight hover:underline line-clamp-2"
@@ -60,14 +63,10 @@ export function ProductCard({ product }: ProductCardProps) {
           </Badge>
         </div>
 
-        <div dangerouslySetInnerHTML={{ __html: product.shortdes }} className="h-[35] max-h[35] overflow-hidden text-xs capitalize text-muted-foreground" />
-        <p className="text-xs text-muted-foreground line-clamp-2">
-          
-        </p>
 
-        <div className="mt-auto md:flex items-center justify-between pt-2">
-          <div className="gap-1 flex items-center">          
-            <span className="md:text-md text:sm font-semibold">
+        <div className="mt-auto  items-center justify-between ">
+          <div className="gap-2 flex items-center mb-2">          
+            <span className="md:text-md text:sm font-bold">
             ₹{product.price.toFixed(2)}
           </span>
           <span className="md:text-sm text-xs text-muted-foreground font-semibold">

@@ -9,6 +9,7 @@ import { HomeReviews } from "@/components/store/home-reviews";
 import { MarketplaceSection } from "@/components/store/marketplace-section";
 import { getProducts } from "@/lib/products";
 import { Suspense } from "react";
+import { CategoryProductSections } from "@/components/store/CategoryProductSections";
 
 // ✅ Data fetching lives inside its own async component,
 //    which is rendered inside <Suspense> below.
@@ -22,7 +23,7 @@ async function FeaturedProductsSection() {
         title="Featured Products"
         className="bg-[var(--bg-section)]"
       />
-      <FeaturedProducts products={products} title="New Arrivals" />
+     
     </>
   );
 }
@@ -53,15 +54,17 @@ export default function Home() {
       <Suspense fallback={<ProductsFallback />}>
         <FeaturedProductsSection />
       </Suspense>
+    <VideoSlider />
+    
 
-      <SingleBanner
+      <CategoryProductSections />
+
+        <SingleBanner
         bannerUrl="/banner/7.png"
         href="/products"
         alt="Shop New Season Arrivals"
         priority
       />
-
-      <VideoSlider />
 
       <BannerSection
         primary={{

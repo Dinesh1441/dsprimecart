@@ -6,6 +6,9 @@ import { ProductGrid } from "@/components/store/product-grid"
 import { ProductFilters } from "@/components/store/product-filters"
 import { ProductBreadcrumbs } from "@/components/store/product-breadcrumbs"
 
+
+
+
 // ── SEO metadata ─────────────────────────────────────────────
 export async function generateMetadata({ params }) {
   const { slug = [] } = await params

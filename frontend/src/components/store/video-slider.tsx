@@ -105,7 +105,7 @@ function VideoCard({
       </button>
 
       <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent p-4">
-        <div className="flex-col md:flex items-end justify-between gap-3">
+        <div className="flex-col md:flex flex-row items-end justify-between gap-3">
           <div className="min-w-0">
             <h3 className="truncate text-sm font-medium leading-tight text-white">
               {video.title}
@@ -244,7 +244,7 @@ export function VideoSlider({
   if (!loading && !error && videos.length === 0) return null
 
   return (
-    <section className="bg-[var(--bg-section)]">
+    <section className="">
       <div className="container mx-auto max-w-7xl px-4 py-16 md:px-8">
         <div className="mb-8 flex items-end justify-between">
           <div>

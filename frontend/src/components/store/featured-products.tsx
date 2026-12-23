@@ -43,7 +43,7 @@ export function FeaturedProducts(props: { products : any, title?: string, classN
           {products?.map((product) => (
             <CarouselItem
               key={product._id}
-              className="pl-4 basis-1/2 sm:basis-1/2 md:basis-1/3 lg:basis-1/4 xl:basis-1/4"
+              className="pl-4 basis-1/2 sm:basis-1/2 md:basis-1/3 lg:basis-1/4 xl:basis-1/5"
             >
               <ProductCard product={product} />
             </CarouselItem>

@@ -120,3 +120,39 @@ export async function getCategoryById(id) {
     return null
   }
 }
+
+
+// lib/categories.ts
+
+export async function getProductsByCategory({
+  categoryId,
+  limit = 10,
+  page = 1,
+  sortBy = "createdAt",
+  sortDir = "desc",
+}) {
+  if (!categoryId) return { items: [], total: 0 };
+
+  const params = new URLSearchParams();
+  params.set("limit", String(limit));
+  params.set("page", String(page));
+  params.set("categoryId", categoryId);
+  params.set("sortBy", sortBy);
+  params.set("sortDir", sortDir);
+
+  try {
+    const res = await fetch(`${apiUrl}/products?${params.toString()}`, {
+      method: "GET",
+      cache: "no-store",
+    });
+    if (!res.ok) throw new Error("Failed to fetch products");
+    const json = await res.json();
+    return {
+      items: json.data ?? [],
+      total: json.pagination?.total ?? 0,
+    };
+  } catch (error) {
+    console.error("getProductsByCategory error:", error);
+    return { items: [], total: 0 };
+  }
+}
